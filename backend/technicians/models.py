@@ -28,6 +28,20 @@ class TechnicianProfile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
+    latitude = models.DecimalField(
+    max_digits=9,
+    decimal_places=6,
+    null=True,
+    blank=True
+    )
+
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True
+    )
+    
     category = models.ForeignKey(
     "categories.ServiceCategory",
     on_delete=models.PROTECT,

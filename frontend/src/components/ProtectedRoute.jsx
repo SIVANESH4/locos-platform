@@ -5,19 +5,33 @@ import { useAuth } from "../context/AuthContext";
 function ProtectedRoute({ allowedRoles }) {
   const { user, loading } = useAuth();
 
-  // Wait until the initial authentication check finishes.
   if (loading) {
-    return <div className="p-8">Checking authentication...</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-input">
+        <p className="text-sm text-muted">
+          Checking authentication...
+        </p>
+      </div>
+    );
   }
 
-  // Redirect unauthenticated users to login.
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  // Check whether the user has permission to access this route.
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    const dashboardRoutes = {
+      CUSTOMER: "/customer/dashboard",
+      TECHNICIAN: "/technician/dashboard",
+      ADMIN: "/admin/dashboard",
+    };
+
+    return (
+      <Navigate
+        to={dashboardRoutes[user.role] || "/"}
+        replace
+      />
+    );
   }
 
   return <Outlet />;

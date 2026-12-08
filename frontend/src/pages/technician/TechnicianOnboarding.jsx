@@ -41,7 +41,8 @@ function TechnicianOnboarding() {
     const fetchCategories = async () => {
       try {
         const response = await api.get("/categories/");
-        setCategories(response.data);
+        setCategories(response.data.results);
+        console.log("Categories API response:", response.data);
       } catch (error) {
         console.error("Failed to load service categories:", error);
       }

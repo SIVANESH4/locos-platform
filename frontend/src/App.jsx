@@ -1,15 +1,24 @@
 
 import { Routes, Route } from "react-router-dom";
 
+import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import ProtectedRoute from "./components/ProtectedRoute";
 import CheckEmail from "./pages/CheckEmail";
 import VerifyEmail from "./pages/VerifyEmail";
+
+import ProtectedRoute from "./components/ProtectedRoute";
+import DashboardLayout from "./layouts/DashboardLayout";
+
+import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import CustomerBookings from "./pages/customer/CustomerBookings";
+import CustomerBookingCreate from "./pages/customer/CustomerBookingCreate";
+import CustomerProfile from "./pages/customer/CustomerProfile";
+import TechnicianDashboard from "./pages/technician/TechnicianDashboard";
+import TechnicianDiscovery from "./pages/technician/TechnicianDiscovery";
+import TechnicianDetails from "./pages/technician/TechnicianDetails";
 import TechnicianOnboarding from "./pages/technician/TechnicianOnboarding";
-import Home from "./pages/Home";
-// import CustomerDashboard from "./pages/CustomerDashboard";
-// import TechnicianDashboard from "./pages/TechnicianDashboard";
+import TechnicianProfile from "./pages/technician/TechnicianProfile";
 
 function App() {
   return (
@@ -20,26 +29,50 @@ function App() {
       <Route path="/register" element={<Register />} />
       <Route path="/check-email" element={<CheckEmail />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
-      <Route
-        path="/technician/onboarding"
-        element={<TechnicianOnboarding />}
-      />
-      {/* Protected routes */}
-      <Route element={<ProtectedRoute />}>
-        {/* Add authenticated routes here */}
-      </Route>
 
-      {/* Role-specific routes */}
+      {/* Public technician discovery */}
+      <Route path="/technicians" element={<TechnicianDiscovery />} />
+      <Route path="/technicians/:id" element={<TechnicianDetails />} />
+
+
+      {/* Customer portal */}
       <Route element={<ProtectedRoute allowedRoles={["CUSTOMER"]} />}>
-        {/* Customer routes */}
+        <Route element={<DashboardLayout />}>
+          <Route
+            path="/customer/dashboard"
+            element={<CustomerDashboard />}
+          />
+          <Route
+            path="/customer/bookings"
+            element={<CustomerBookings />}
+          />
+          <Route
+            path="/customer/bookings/new"
+            element={<CustomerBookingCreate />}
+          />
+          <Route path="/customer/profile" element={<CustomerProfile />} />
+
+        </Route>
       </Route>
 
+      {/* Technician portal */}
       <Route element={<ProtectedRoute allowedRoles={["TECHNICIAN"]} />}>
-        {/* Technician routes */}
-      </Route>
+        <Route element={<DashboardLayout />}>
+          <Route
+            path="/technician/dashboard"
+            element={<TechnicianDashboard />}
+          />
+          <Route
+            path="/technician/profile"
+            element={<TechnicianProfile />}
+          />
+        </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
-        {/* Admin routes */}
+        {/* Onboarding remains outside the dashboard layout */}
+        <Route
+          path="/technician/onboarding"
+          element={<TechnicianOnboarding />}
+        />
       </Route>
     </Routes>
   );

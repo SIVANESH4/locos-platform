@@ -17,7 +17,7 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
-const { setUser } = useAuth();
+  const { setUser } = useAuth();
   const {
     register,
     handleSubmit,
@@ -40,16 +40,24 @@ const { setUser } = useAuth();
       }
 
       localStorage.setItem("access_token", access);
-localStorage.setItem("refresh_token", refresh);
+      localStorage.setItem("refresh_token", refresh);
 
-// Fetch the authenticated user's profile.
-const userResponse = await api.get("/auth/me/");
+      // Fetch the authenticated user's profile.
+      const userResponse = await api.get("/auth/me/");
 
-// Update global authentication state.
-setUser(userResponse.data);
+      // Update global authentication state.
+      const authenticatedUser = userResponse.data;
+      setUser(authenticatedUser);
 
-toast.success("Welcome back!");
-navigate("/");
+      toast.success("Welcome back!");
+
+      if (authenticatedUser.role === "CUSTOMER") {
+        navigate("/customer/dashboard", { replace: true });
+      } else if (authenticatedUser.role === "TECHNICIAN") {
+        navigate("/technician/dashboard", { replace: true });
+      } else if (authenticatedUser.role === "ADMIN") {
+        navigate("/admin/dashboard", { replace: true });
+      }
     } catch (error) {
       const responseData = error.response?.data;
 

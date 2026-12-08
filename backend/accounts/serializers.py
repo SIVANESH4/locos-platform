@@ -84,6 +84,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return data
     
 
+
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
@@ -95,4 +96,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "role",
             "is_verified",
         ]
-        read_only_fields = fields
+        read_only_fields = [
+            "id",
+            "email",
+            "role",
+            "is_verified",
+        ]
+

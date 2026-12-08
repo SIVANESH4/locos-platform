@@ -1,10 +1,16 @@
 
 from rest_framework import generics
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.exceptions import PermissionDenied
-
 from .models import TechnicianProfile
-from .serializers import TechnicianProfileSerializer
+from .serializers import (TechnicianProfileSerializer, TechnicianDiscoverySerializer)
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.filters import SearchFilter, OrderingFilter
+from django_filters import rest_framework as filters
+from django.db.models import F, Value, FloatField
+from django.db.models.functions import ACos, Cos, Radians, Sin
+from django.db.models.functions import Greatest, Least
+
 
 
 class TechnicianProfileView(generics.RetrieveUpdateAPIView):
@@ -21,3 +27,108 @@ class TechnicianProfileView(generics.RetrieveUpdateAPIView):
             )
 
         return TechnicianProfile.objects.get(user=user)
+    
+class TechnicianFilter(filters.FilterSet):
+    location = filters.CharFilter(
+        field_name="location",
+        lookup_expr="icontains"
+    )
+    min_experience = filters.NumberFilter(
+        field_name="experience_years",
+        lookup_expr="gte"
+    )
+    class Meta:
+        model = TechnicianProfile
+        fields = ["category", "location",  "min_experience"]
+        
+def calculate_distance(latitude, longitude):
+    lat = Radians(Value(latitude))
+    lon = Radians(Value(longitude))
+
+    technician_lat = Radians(F("latitude"))
+    technician_lon = Radians(F("longitude"))
+
+    distance_expression = ACos(
+        Least(
+            Value(1.0),
+            Greatest(
+                Value(-1.0),
+                Cos(lat) * Cos(technician_lat)
+                * Cos(technician_lon - lon)
+                + Sin(lat) * Sin(technician_lat),
+            ),
+        )
+    )
+
+    return distance_expression * Value(6371.0)
+    
+class TechnicianDiscoveryView(generics.ListAPIView):
+    serializer_class = TechnicianDiscoverySerializer
+    permission_classes = [AllowAny]
+
+    queryset = TechnicianProfile.objects.filter(
+        user__role="TECHNICIAN",
+        user__is_active=True,
+        user__is_verified=True,
+        category__isnull=False,
+        is_available=True,
+    ).select_related("user", "category")
+
+    filter_backends = [
+        DjangoFilterBackend,
+        SearchFilter,
+        OrderingFilter,
+    ]
+    filterset_class = TechnicianFilter
+    search_fields = ["user__first_name", "user__last_name"]
+    ordering_fields = ["experience_years"]
+    ordering = ["-experience_years"]
+    
+    def get_queryset(self):
+        queryset = super().get_queryset()
+
+        latitude = self.request.query_params.get("latitude")
+        longitude = self.request.query_params.get("longitude")
+        radius = self.request.query_params.get("radius")
+
+        if latitude and longitude and radius:
+            try:
+                latitude = float(latitude)
+                longitude = float(longitude)
+                radius = float(radius)
+
+                if not (-90 <= latitude <= 90):
+                    return queryset.none()
+
+                if not (-180 <= longitude <= 180):
+                    return queryset.none()
+
+                if not (0 < radius <= 500):
+                    return queryset.none()
+
+            except (TypeError, ValueError):
+                return queryset.none()
+
+            queryset = queryset.filter(
+                latitude__isnull=False,
+                longitude__isnull=False,
+            ).annotate(
+                distance=calculate_distance(latitude, longitude)
+            ).filter(
+                distance__lte=radius
+            ).order_by("distance")
+
+        return queryset
+    
+class TechnicianDetailView(generics.RetrieveAPIView):
+    serializer_class = TechnicianDiscoverySerializer
+    permission_classes = [AllowAny]
+
+    queryset = TechnicianProfile.objects.filter(
+        user__role="TECHNICIAN",
+        user__is_active=True,
+        user__is_verified=True,
+        category__isnull=False,
+        is_available=True,
+    ).select_related("user", "category")
+    
