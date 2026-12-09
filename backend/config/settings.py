@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'categories',
     'jobs',
     'reviews',
+    'notifications',
 ]
 
 MIDDLEWARE = [
