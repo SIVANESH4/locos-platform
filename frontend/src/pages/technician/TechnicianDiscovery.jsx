@@ -593,6 +593,17 @@ function TechnicianDiscovery() {
                         <p className="mt-1 text-sm text-muted">
                           {technician.category?.name || "Professional"}
                         </p>
+                        <div className="mt-2 flex items-center gap-2 text-sm">
+  <span className="font-semibold text-charcoal">
+    ★ {technician.average_rating != null
+      ? Number(technician.average_rating).toFixed(1)
+      : "New"}
+  </span>
+
+  <span className="text-muted">
+    ({technician.review_count || 0} reviews)
+  </span>
+</div>
                       </div>
                     </div>
 

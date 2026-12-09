@@ -36,6 +36,8 @@ class TechnicianDiscoverySerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
     category = ServiceCategorySerializer(read_only=True)
     distance = serializers.SerializerMethodField()
+    average_rating = serializers.FloatField(read_only=True, allow_null=True)
+    review_count = serializers.IntegerField(read_only=True)
 
     def get_distance(self, obj):
         return getattr(obj, "distance", None)
@@ -52,6 +54,8 @@ class TechnicianDiscoverySerializer(serializers.ModelSerializer):
             "category",
             "is_available",
             "distance",
+            "average_rating",
+            "review_count",
         ]
 
     def get_name(self, obj):

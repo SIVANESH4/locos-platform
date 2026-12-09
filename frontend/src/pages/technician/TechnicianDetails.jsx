@@ -5,6 +5,8 @@ import {
   MapPin,
   BriefcaseBusiness,
   ArrowLeft,
+  Star,
+  MessageSquare,
 } from "lucide-react";
 
 import api from "../../services/api";
@@ -14,7 +16,9 @@ function TechnicianDetails() {
   const navigate = useNavigate();
 
   const [technician, setTechnician] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [error, setError] = useState("");
 
   // Fetch technician profile.
@@ -38,6 +42,60 @@ function TechnicianDetails() {
 
     fetchTechnician();
   }, [id]);
+
+  // Fetch technician reviews.
+  useEffect(() => {
+    const fetchReviews = async () => {
+      try {
+        setReviewsLoading(true);
+
+        const response = await api.get(
+          `/reviews/technicians/${id}/`
+        );
+
+        setReviews(response.data.results ?? response.data);
+      } catch (err) {
+        console.error("Unable to load reviews:", err);
+        setReviews([]);
+      } finally {
+        setReviewsLoading(false);
+      }
+    };
+
+    fetchReviews();
+  }, [id]);
+
+  const averageRating =
+    reviews.length > 0
+      ? reviews.reduce((total, review) => total + review.rating, 0) /
+        reviews.length
+      : 0;
+
+  const renderStars = (rating, size = 18) => (
+    <div className="flex items-center gap-1">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star
+          key={star}
+          size={size}
+          className={
+            star <= rating
+              ? "fill-[#D9E83F] text-[#B3C126]"
+              : "text-gray-300"
+          }
+        />
+      ))}
+    </div>
+  );
+
+  const formatReviewDate = (date) => {
+    if (!date) return "";
+
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
   // Loading state.
   if (loading) {
@@ -91,7 +149,6 @@ function TechnicianDetails() {
         </button>
 
         <div className="rounded-xl border border-border bg-surface p-6 sm:p-10">
-
           {/* Profile header */}
           <div className="flex flex-col gap-8 sm:flex-row">
             <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-4xl font-bold text-charcoal">
@@ -157,6 +214,86 @@ function TechnicianDetails() {
             </p>
           </div>
 
+          {/* Reviews section */}
+          <div className="mt-10 border-t border-border pt-8">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+                  Customer feedback
+                </p>
+
+                <h2 className="display-font mt-2 text-3xl font-bold text-charcoal">
+                  Reviews<span className="text-brand">.</span>
+                </h2>
+              </div>
+
+              {!reviewsLoading && reviews.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <span className="display-font text-4xl font-bold text-charcoal">
+                    {averageRating.toFixed(1)}
+                  </span>
+
+                  <div>
+                    {renderStars(Math.round(averageRating), 17)}
+                    <p className="mt-1 text-xs text-muted">
+                      {reviews.length} review
+                      {reviews.length !== 1 ? "s" : ""}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {reviewsLoading ? (
+              <div className="mt-8 rounded-xl border border-border p-8 text-center text-sm text-muted">
+                Loading reviews...
+              </div>
+            ) : reviews.length === 0 ? (
+              <div className="mt-8 rounded-xl border border-dashed border-border px-6 py-12 text-center">
+                <MessageSquare
+                  size={30}
+                  className="mx-auto text-muted"
+                />
+
+                <h3 className="display-font mt-4 text-xl font-semibold text-charcoal">
+                  No reviews yet
+                </h3>
+
+                <p className="mt-2 text-sm text-muted">
+                  This technician hasn't received any customer reviews yet.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-8 space-y-4">
+                {reviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="rounded-xl border border-border p-5 sm:p-6"
+                  >
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div>
+                        <h3 className="text-sm font-semibold text-charcoal">
+                          {review.customer_name || "Customer"}
+                        </h3>
+
+                        <p className="mt-1 text-xs text-muted">
+                          {formatReviewDate(review.created_at)}
+                        </p>
+                      </div>
+
+                      {renderStars(review.rating)}
+                    </div>
+
+                    {review.comment && (
+                      <p className="mt-4 text-sm leading-7 text-muted">
+                        {review.comment}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </main>

@@ -6,6 +6,8 @@ import {
   MapPin,
   CheckCircle2,
   RefreshCw,
+  Star,
+  Send,
 } from "lucide-react";
 
 import api from "../../services/api";
@@ -15,6 +17,13 @@ function CustomerBookings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState(null);
+
+  // Review state
+  const [reviewRatings, setReviewRatings] = useState({});
+  const [reviewComments, setReviewComments] = useState({});
+  const [reviewSubmittingId, setReviewSubmittingId] = useState(null);
+  const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
+  const [reviewError, setReviewError] = useState({});
 
   const fetchBookings = useCallback(async () => {
     try {
@@ -51,6 +60,55 @@ function CustomerBookings() {
       );
     } finally {
       setProcessingId(null);
+    }
+  };
+
+  // Submit review
+  const handleSubmitReview = async (bookingId) => {
+    const rating = reviewRatings[bookingId];
+    const comment = reviewComments[bookingId] || "";
+
+    if (!rating) {
+      setReviewError((prev) => ({
+        ...prev,
+        [bookingId]: "Please select a rating.",
+      }));
+      return;
+    }
+
+    try {
+      setReviewSubmittingId(bookingId);
+
+      setReviewError((prev) => ({
+        ...prev,
+        [bookingId]: "",
+      }));
+
+      await api.post(`/reviews/bookings/${bookingId}/`, {
+        rating,
+        comment: comment.trim(),
+      });
+
+      setReviewedBookingIds((prev) => [...prev, bookingId]);
+    } catch (err) {
+      const data = err.response?.data;
+
+      let message = "Unable to submit your review. Please try again.";
+
+      if (data && typeof data === "object") {
+        const firstError = Object.values(data).flat()[0];
+
+        if (typeof firstError === "string") {
+          message = firstError;
+        }
+      }
+
+      setReviewError((prev) => ({
+        ...prev,
+        [bookingId]: message,
+      }));
+    } finally {
+      setReviewSubmittingId(null);
     }
   };
 
@@ -147,6 +205,14 @@ function CustomerBookings() {
                 booking.customer_confirmed_completion;
 
               const isProcessing = processingId === booking.id;
+
+              const reviewSubmitted =
+                booking.has_review || reviewedBookingIds.includes(booking.id);
+
+              const isReviewSubmitting =
+                reviewSubmittingId === booking.id;
+
+              const selectedRating = reviewRatings[booking.id] || 0;
 
               return (
                 <article
@@ -259,9 +325,115 @@ function CustomerBookings() {
                     )}
 
                   {booking.status === "COMPLETED" && (
-                    <div className="mt-5 flex items-center gap-2 rounded-lg bg-green-50 p-4 text-sm font-medium text-green-800">
-                      <CheckCircle2 size={19} />
-                      Job completed and confirmed by both parties.
+                    <div className="mt-5 space-y-5">
+                      <div className="flex items-center gap-2 rounded-lg bg-green-50 p-4 text-sm font-medium text-green-800">
+                        <CheckCircle2 size={19} />
+                        Job completed and confirmed by both parties.
+                      </div>
+
+                      {/* Review form */}
+                      {reviewSubmitted ? (
+                        <div className="rounded-xl border border-green-200 bg-green-50 p-5">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-green-800">
+                            <CheckCircle2 size={19} />
+                            Thank you for your review!
+                          </div>
+
+                          <p className="mt-1 text-sm text-green-700">
+                            Your feedback has been submitted successfully.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-border bg-[#F7F8F4] p-5">
+                          <h3 className="text-lg font-semibold text-charcoal">
+                            Rate your experience
+                          </h3>
+
+                          <p className="mt-1 text-sm text-muted">
+                            How was your experience with{" "}
+                            {booking.technician_name || "this technician"}?
+                          </p>
+
+                          {/* Star rating */}
+                          <div className="mt-4 flex items-center gap-2">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() =>
+                                  setReviewRatings((prev) => ({
+                                    ...prev,
+                                    [booking.id]: star,
+                                  }))
+                                }
+                                aria-label={`Rate ${star} out of 5 stars`}
+                                aria-pressed={selectedRating === star}
+                                className="rounded-md p-1 transition hover:scale-110 focus:outline-none focus:ring-2 focus:ring-brand"
+                              >
+                                <Star
+                                  size={28}
+                                  className={
+                                    star <= selectedRating
+                                      ? "fill-[#D9E83F] text-[#B3C126]"
+                                      : "text-gray-300"
+                                  }
+                                />
+                              </button>
+                            ))}
+
+                            <span className="ml-2 text-sm font-medium text-muted">
+                              {selectedRating
+                                ? `${selectedRating}/5`
+                                : "Select rating"}
+                            </span>
+                          </div>
+
+                          {/* Optional comment */}
+                          <div className="mt-5">
+                            <label
+                              htmlFor={`review-${booking.id}`}
+                              className="mb-2 block text-sm font-medium text-charcoal"
+                            >
+                              Your feedback (optional)
+                            </label>
+
+                            <textarea
+                              id={`review-${booking.id}`}
+                              rows={3}
+                              maxLength={1000}
+                              value={reviewComments[booking.id] || ""}
+                              onChange={(e) =>
+                                setReviewComments((prev) => ({
+                                  ...prev,
+                                  [booking.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Tell us about your experience..."
+                              className="w-full resize-y rounded-lg border border-border bg-white px-4 py-3 text-sm text-charcoal outline-none transition placeholder:text-gray-400 focus:border-charcoal"
+                            />
+                          </div>
+
+                          {reviewError[booking.id] && (
+                            <p className="mt-3 text-sm text-red-600">
+                              {reviewError[booking.id]}
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSubmitReview(booking.id)
+                            }
+                            disabled={isReviewSubmitting}
+                            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand hover:text-charcoal disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                          >
+                            <Send size={16} />
+                            {isReviewSubmitting
+                              ? "Submitting..."
+                              : "Submit review"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>

@@ -7,7 +7,9 @@ from .serializers import (TechnicianProfileSerializer, TechnicianDiscoverySerial
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters import rest_framework as filters
-from django.db.models import F, Value, FloatField
+from django.db.models import (
+    F, Value, FloatField, Avg, Count
+)
 from django.db.models.functions import (
     ACos, Cos, Radians, Sin,
     Greatest, Least, Cast
@@ -83,7 +85,10 @@ class TechnicianDiscoveryView(generics.ListAPIView):
         user__is_verified=True,
         category__isnull=False,
         is_available=True,
-    ).select_related("user", "category")
+    ).select_related("user", "category").annotate(
+        average_rating=Avg("bookings__review__rating"),
+        review_count=Count("bookings__review", distinct=True),
+    )
 
     filter_backends = [
         DjangoFilterBackend,
@@ -141,5 +146,8 @@ class TechnicianDetailView(generics.RetrieveAPIView):
         user__is_verified=True,
         category__isnull=False,
         is_available=True,
-    ).select_related("user", "category")
+    ).select_related("user", "category").annotate(
+        average_rating=Avg("bookings__review__rating"),
+        review_count=Count("bookings__review", distinct=True),
+    )
     

@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'technicians',
     'categories',
     'jobs',
+    'reviews',
 ]
 
 MIDDLEWARE = [

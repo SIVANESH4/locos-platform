@@ -80,6 +80,7 @@ class BookingCreateSerializer(serializers.ModelSerializer):
         except ValueError as error:
             raise serializers.ValidationError(str(error))
 
+
 class BookingListSerializer(serializers.ModelSerializer):
     technician_name = serializers.CharField(
         source="technician.user.get_full_name",
@@ -90,6 +91,11 @@ class BookingListSerializer(serializers.ModelSerializer):
         source="customer.get_full_name",
         read_only=True,
     )
+
+    has_review = serializers.SerializerMethodField()
+
+    def get_has_review(self, obj):
+        return hasattr(obj, "review")
 
     class Meta:
         model = Booking
@@ -107,6 +113,7 @@ class BookingListSerializer(serializers.ModelSerializer):
             "expires_at",
             "customer_confirmed_completion",
             "technician_confirmed_completion",
+            "has_review",
             "created_at",
             "updated_at",
         ]
