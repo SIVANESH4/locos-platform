@@ -19,6 +19,8 @@ import TechnicianDiscovery from "./pages/technician/TechnicianDiscovery";
 import TechnicianDetails from "./pages/technician/TechnicianDetails";
 import TechnicianOnboarding from "./pages/technician/TechnicianOnboarding";
 import TechnicianProfile from "./pages/technician/TechnicianProfile";
+import TechnicianRequests from "./pages/technician/TechnicianRequests";
+import TechnicianJobs from "./pages/technician/TechnicianJobs";
 
 function App() {
   return (
@@ -66,13 +68,22 @@ function App() {
             path="/technician/profile"
             element={<TechnicianProfile />}
           />
+          <Route
+  path="/technician/requests"
+  element={<TechnicianRequests />}
+/>   
+        <Route
+  path="/technician/jobs"
+  element={<TechnicianJobs />}
+/>
         </Route>
-
+    
         {/* Onboarding remains outside the dashboard layout */}
         <Route
           path="/technician/onboarding"
           element={<TechnicianOnboarding />}
         />
+        
       </Route>
     </Routes>
   );

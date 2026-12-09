@@ -1,6 +1,13 @@
 
 import { useEffect, useState } from "react";
-import { Camera, Save, UserRound } from "lucide-react";
+import {
+  Camera,
+  Save,
+  UserRound,
+  LocateFixed,
+  MapPin,
+  CheckCircle2,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import api from "../../services/api";
@@ -16,6 +23,8 @@ function TechnicianProfile() {
     phone_number: "",
     category: "",
     is_available: true,
+    latitude: "",
+    longitude: "",
   });
 
   const [categories, setCategories] = useState([]);
@@ -23,6 +32,7 @@ function TechnicianProfile() {
   const [photoPreview, setPhotoPreview] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
 
   const [personalInfo, setPersonalInfo] = useState({
     first_name: "",
@@ -45,7 +55,9 @@ function TechnicianProfile() {
           location: data.location || "",
           phone_number: data.phone_number || "",
           category: data.category ? String(data.category) : "",
-          is_available: data.is_available,
+          is_available: data.is_available ?? true,
+          latitude: data.latitude ?? "",
+          longitude: data.longitude ?? "",
         });
 
         setPhotoPreview(data.profile_photo || "");
@@ -100,6 +112,50 @@ function TechnicianProfile() {
     setPhotoPreview(URL.createObjectURL(selectedFile));
   };
 
+  const handleGetLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setLocationLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setProfile((previous) => ({
+          ...previous,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6),
+        }));
+
+        setLocationLoading(false);
+        toast.success("Service location captured. Save your profile to update it.");
+      },
+      (error) => {
+        setLocationLoading(false);
+
+        if (error.code === error.PERMISSION_DENIED) {
+          toast.error("Location permission denied. Please allow location access.");
+        } else if (error.code === error.TIMEOUT) {
+          toast.error("Location request timed out. Please try again.");
+        } else {
+          toast.error("Unable to get your current location.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 60000,
+      }
+    );
+  };
+
+  const hasCoordinates =
+    profile.latitude !== "" &&
+    profile.longitude !== "" &&
+    profile.latitude !== null &&
+    profile.longitude !== null;
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -114,14 +170,16 @@ function TechnicianProfile() {
       const formData = new FormData();
 
       formData.append("bio", profile.bio);
-      formData.append(
-        "experience_years",
-        profile.experience_years
-      );
+      formData.append("experience_years", profile.experience_years);
       formData.append("location", profile.location);
       formData.append("phone_number", profile.phone_number);
       formData.append("category", profile.category);
       formData.append("is_available", profile.is_available);
+
+      if (hasCoordinates) {
+        formData.append("latitude", profile.latitude);
+        formData.append("longitude", profile.longitude);
+      }
 
       if (photo) {
         formData.append("profile_photo", photo);
@@ -354,18 +412,82 @@ function TechnicianProfile() {
             </div>
           </div>
 
+          {/* Service area */}
           <div>
             <label className="mb-2 block text-sm font-medium text-charcoal">
-              Location
+              Service area
             </label>
 
             <input
               name="location"
               value={profile.location}
               onChange={handleProfileChange}
-              placeholder="Enter your service area"
+              placeholder="Enter your service area (e.g. Anna Nagar, Madurai)"
               className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
             />
+
+            <p className="mt-2 text-xs text-muted">
+              Enter the area or locality where you provide services.
+            </p>
+          </div>
+
+          {/* GPS service location */}
+          <div className="rounded-xl border border-border bg-[#F7F8F4] p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand">
+                <MapPin size={20} className="text-charcoal" />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-charcoal">
+                  Service location coordinates
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-muted">
+                  Set your service base location so nearby customers can
+                  discover you using distance filters. This does not need
+                  to be your home address.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              {hasCoordinates ? (
+                <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3">
+                  <CheckCircle2 size={18} className="shrink-0 text-green-700" />
+                  <div>
+                    <p className="text-sm font-semibold text-green-800">
+                      Service coordinates set
+                    </p>
+                    <p className="mt-0.5 text-xs text-green-700">
+                      Your GPS location is ready to be saved.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-border bg-white px-4 py-3 text-xs text-muted">
+                  No GPS service location has been set yet.
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleGetLocation}
+                disabled={locationLoading}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-charcoal/90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              >
+                <LocateFixed size={17} />
+                {locationLoading
+                  ? "Getting your location..."
+                  : hasCoordinates
+                    ? "Update service location"
+                    : "Use my current location"}
+              </button>
+
+              <p className="mt-3 text-xs text-muted">
+                Allow location permission in your browser when prompted.
+                Remember to save your profile after updating the location.
+              </p>
+            </div>
           </div>
         </section>
 

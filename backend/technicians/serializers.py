@@ -1,9 +1,10 @@
+
 from rest_framework import serializers
 
 from .models import TechnicianProfile
-
 from categories.models import ServiceCategory
 from categories.serializers import ServiceCategorySerializer
+
 
 class TechnicianProfileSerializer(serializers.ModelSerializer):
     category = serializers.PrimaryKeyRelatedField(
@@ -20,6 +21,8 @@ class TechnicianProfileSerializer(serializers.ModelSerializer):
             "bio",
             "experience_years",
             "location",
+            "latitude",
+            "longitude",
             "phone_number",
             "is_available",
             "category",
@@ -27,7 +30,8 @@ class TechnicianProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
-        
+
+
 class TechnicianDiscoverySerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
     category = ServiceCategorySerializer(read_only=True)
@@ -35,7 +39,7 @@ class TechnicianDiscoverySerializer(serializers.ModelSerializer):
 
     def get_distance(self, obj):
         return getattr(obj, "distance", None)
-    
+
     class Meta:
         model = TechnicianProfile
         fields = [
@@ -45,8 +49,6 @@ class TechnicianDiscoverySerializer(serializers.ModelSerializer):
             "bio",
             "experience_years",
             "location",
-            "latitude",
-            "longitude",
             "category",
             "is_available",
             "distance",

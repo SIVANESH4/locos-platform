@@ -7,6 +7,8 @@ import {
   LocateFixed,
   ChevronDown,
   ArrowLeft,
+  Navigation,
+  Crosshair,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -34,6 +36,7 @@ function TechnicianDiscovery() {
   const [coordinates, setCoordinates] = useState(null);
   const [radius, setRadius] = useState("10");
   const [locationLoading, setLocationLoading] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
 
   const [selectedTechnician, setSelectedTechnician] = useState(null);
 
@@ -88,6 +91,8 @@ function TechnicianDiscovery() {
           previous: response.data.previous ?? null,
         });
       } catch (err) {
+        console.error("Unable to load technicians:", err);
+
         setError(
           err.response?.data?.detail ||
             "Unable to load technicians. Please try again."
@@ -120,11 +125,14 @@ function TechnicianDiscovery() {
   // Current location
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setError("Your browser does not support location access.");
+      setLocationMessage(
+        "Your browser does not support location access."
+      );
       return;
     }
 
     setLocationLoading(true);
+    setLocationMessage("");
     setError("");
 
     navigator.geolocation.getCurrentPosition(
@@ -134,18 +142,31 @@ function TechnicianDiscovery() {
           longitude: position.coords.longitude,
         });
 
+        // Current location replaces manual location filtering.
+        setLocation("");
+        setAppliedLocation("");
+
         setPage(1);
+        setLocationMessage("Your current location is active.");
         setLocationLoading(false);
       },
-      () => {
-        setError(
-          "Unable to access your location. Check browser permissions."
+      (geoError) => {
+        const messages = {
+          1: "Location permission denied. Allow location access in your browser.",
+          2: "Your location is currently unavailable. Please try again.",
+          3: "Location request timed out. Please try again.",
+        };
+
+        setLocationMessage(
+          messages[geoError.code] ||
+            "Unable to detect your location. Please try again."
         );
+
         setLocationLoading(false);
       },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
+        timeout: 15000,
         maximumAge: 60000,
       }
     );
@@ -162,6 +183,7 @@ function TechnicianDiscovery() {
     setOrdering("-experience_years");
     setCoordinates(null);
     setRadius("10");
+    setLocationMessage("");
     setPage(1);
   };
 
@@ -347,68 +369,145 @@ function TechnicianDiscovery() {
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Location and clear filters */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-            <button
-              type="button"
-              onClick={useCurrentLocation}
-              disabled={locationLoading}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-charcoal transition hover:text-muted disabled:opacity-50"
-            >
-              <LocateFixed size={17} />
-              {locationLoading
-                ? "Getting location..."
-                : "Use my current location"}
-            </button>
+        {/* Current location discovery */}
+        <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-charcoal">
+          <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div className="flex items-start gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-brand text-charcoal">
+                <LocateFixed size={27} />
+              </div>
 
-            {coordinates && (
-              <div className="flex items-center gap-3">
-                <label
-                  htmlFor="radius"
-                  className="text-sm font-medium text-charcoal"
-                >
-                  Search radius
-                </label>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand">
+                  Location-based discovery
+                </p>
 
-                <select
-                  id="radius"
-                  value={radius}
-                  onChange={(event) => {
-                    setRadius(event.target.value);
+                <h3 className="display-font mt-1 text-2xl font-bold text-white sm:text-3xl">
+                  Find technicians around you.
+                </h3>
+
+                <p className="mt-2 max-w-lg text-sm leading-6 text-white/65">
+                  Discover available professionals near your current
+                  location. Choose a search radius and find the right
+                  person for your needs.
+                </p>
+
+                {coordinates && (
+                  <p className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-brand">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
+                    Using your current location
+                  </p>
+                )}
+
+                {locationMessage && (
+                  <p
+                    className={`mt-3 text-xs ${
+                      coordinates ? "text-brand" : "text-red-300"
+                    }`}
+                  >
+                    {locationMessage}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
+              <button
+                type="button"
+                onClick={useCurrentLocation}
+                disabled={locationLoading}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-brand px-6 py-3 text-sm font-bold text-charcoal transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {locationLoading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-charcoal/30 border-t-charcoal" />
+                    Detecting location...
+                  </>
+                ) : coordinates ? (
+                  <>
+                    <Navigation size={18} />
+                    Refresh my location
+                  </>
+                ) : (
+                  <>
+                    <Navigation size={18} />
+                    Find technicians near me
+                  </>
+                )}
+              </button>
+
+              {coordinates && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoordinates(null);
+                    setRadius("10");
+                    setLocationMessage("");
                     setPage(1);
                   }}
-                  className="h-10 rounded-lg border border-border bg-input px-3 text-sm text-charcoal outline-none focus:border-charcoal"
+                  className="rounded-lg border border-white/20 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10"
                 >
-                  <option value="5">5 km</option>
-                  <option value="10">10 km</option>
-                  <option value="25">25 km</option>
-                  <option value="50">50 km</option>
-                </select>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-sm font-medium text-muted underline underline-offset-4 hover:text-charcoal"
-            >
-              Clear filters
-            </button>
+                  Remove location
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Radius selection */}
+          {coordinates && (
+            <div className="border-t border-white/10 bg-white/[0.04] px-6 py-5 sm:px-8">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Search distance
+                  </p>
+
+                  <p className="mt-1 text-xs text-white/50">
+                    How far should we look for technicians?
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {["5", "10", "25", "50"].map((distance) => (
+                    <button
+                      key={distance}
+                      type="button"
+                      onClick={() => {
+                        setRadius(distance);
+                        setPage(1);
+                      }}
+                      className={`rounded-lg px-5 py-2.5 text-sm font-bold transition ${
+                        radius === distance
+                          ? "bg-brand text-charcoal"
+                          : "border border-white/15 text-white hover:bg-white/10"
+                      }`}
+                    >
+                      {distance} km
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Results heading */}
         <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm text-muted">Available professionals</p>
+            <p className="text-sm text-muted">
+              {coordinates
+                ? `Within ${radius} km of your location`
+                : "Available professionals"}
+            </p>
 
             <h2 className="display-font mt-1 text-3xl font-bold text-charcoal">
               Explore technicians
             </h2>
           </div>
 
-          <p className="text-sm text-muted">
+          <p className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-charcoal">
             {pagination.count} professionals found
           </p>
         </div>
@@ -425,21 +524,42 @@ function TechnicianDiscovery() {
             </div>
           ) : technicians.length === 0 ? (
             <div className="rounded-xl border border-border bg-surface px-6 py-16 text-center">
-              <h3 className="display-font text-2xl font-bold text-charcoal">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-input text-muted">
+                <Crosshair size={25} />
+              </div>
+
+              <h3 className="display-font mt-5 text-2xl font-bold text-charcoal">
                 No technicians found
               </h3>
 
               <p className="mt-2 text-sm text-muted">
-                Try changing your search or filters.
+                {coordinates
+                  ? `We couldn't find available technicians within ${radius} km of your location. Try increasing your search radius.`
+                  : "Try changing your search or filters."}
               </p>
 
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-6 rounded-lg bg-charcoal px-6 py-3 text-sm font-semibold text-white transition hover:bg-charcoal/90"
-              >
-                Clear all filters
-              </button>
+              {coordinates && Number(radius) < 50 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRadius("50");
+                    setPage(1);
+                  }}
+                  className="mt-5 rounded-lg bg-brand px-6 py-3 text-sm font-bold text-charcoal transition hover:bg-brand/80"
+                >
+                  Expand search to 50 km
+                </button>
+              )}
+
+              <div>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="mt-5 text-sm font-semibold text-muted underline underline-offset-4 hover:text-charcoal"
+                >
+                  Clear all filters
+                </button>
+              </div>
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -535,7 +655,9 @@ function TechnicianDiscovery() {
               Previous
             </button>
 
-            <span className="text-sm text-muted">Page {page}</span>
+            <span className="text-sm text-muted">
+              Page {page}
+            </span>
 
             <button
               type="button"

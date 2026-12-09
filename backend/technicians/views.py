@@ -8,8 +8,10 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters import rest_framework as filters
 from django.db.models import F, Value, FloatField
-from django.db.models.functions import ACos, Cos, Radians, Sin
-from django.db.models.functions import Greatest, Least
+from django.db.models.functions import (
+    ACos, Cos, Radians, Sin,
+    Greatest, Least, Cast
+)
 
 
 
@@ -41,18 +43,23 @@ class TechnicianFilter(filters.FilterSet):
         model = TechnicianProfile
         fields = ["category", "location",  "min_experience"]
         
-def calculate_distance(latitude, longitude):
-    lat = Radians(Value(latitude))
-    lon = Radians(Value(longitude))
 
-    technician_lat = Radians(F("latitude"))
-    technician_lon = Radians(F("longitude"))
+def calculate_distance(latitude, longitude):
+    lat = Radians(Value(latitude, output_field=FloatField()))
+    lon = Radians(Value(longitude, output_field=FloatField()))
+
+    technician_lat = Radians(
+        Cast(F("latitude"), output_field=FloatField())
+    )
+    technician_lon = Radians(
+        Cast(F("longitude"), output_field=FloatField())
+    )
 
     distance_expression = ACos(
         Least(
-            Value(1.0),
+            Value(1.0, output_field=FloatField()),
             Greatest(
-                Value(-1.0),
+                Value(-1.0, output_field=FloatField()),
                 Cos(lat) * Cos(technician_lat)
                 * Cos(technician_lon - lon)
                 + Sin(lat) * Sin(technician_lat),
@@ -60,7 +67,11 @@ def calculate_distance(latitude, longitude):
         )
     )
 
-    return distance_expression * Value(6371.0)
+    return distance_expression * Value(
+        6371.0,
+        output_field=FloatField()
+    )
+
     
 class TechnicianDiscoveryView(generics.ListAPIView):
     serializer_class = TechnicianDiscoverySerializer

@@ -1,13 +1,23 @@
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  MapPin,
+  LocateFixed,
+  CheckCircle2,
+} from "lucide-react";
 import api from "../../services/api";
+import { useNavigate} from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 
 const initialForm = {
   bio: "",
   experience_years: 0,
   location: "",
+  latitude: "",
+  longitude: "",
   phone_number: "",
   is_available: true,
+  category: "",
   profile_photo: null,
 };
 
@@ -16,39 +26,50 @@ function TechnicianOnboarding() {
   const [photoPreview, setPhotoPreview] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [locationMessage, setLocationMessage] = useState("");
   const [categories, setCategories] = useState([]);
+  const navigate = useNavigate();
+
+  const hasCoordinates =
+    formData.latitude !== "" &&
+    formData.longitude !== "" &&
+    formData.latitude !== null &&
+    formData.longitude !== null;
 
   // Calculate profile completion
   const completedFields = useMemo(() => {
     return [
       Boolean(formData.bio.trim()),
       formData.experience_years !== "" &&
-      Number(formData.experience_years) > 0,
+        Number(formData.experience_years) > 0,
       Boolean(formData.location.trim()),
       Boolean(formData.phone_number.trim()),
       Boolean(formData.category),
       Boolean(photoPreview),
+      hasCoordinates,
     ].filter(Boolean).length;
-  }, [formData, photoPreview]);
+  }, [formData, photoPreview, hasCoordinates]);
 
-  const completion = Math.round((completedFields / 6) * 100);
+  const completion = Math.round((completedFields / 7) * 100);
 
-  // Fetch existing profile
+  // Fetch existing profile and categories
   useEffect(() => {
     let active = true;
+
     const fetchCategories = async () => {
       try {
         const response = await api.get("/categories/");
-        setCategories(response.data.results);
-        console.log("Categories API response:", response.data);
-      } catch (error) {
-        console.error("Failed to load service categories:", error);
+        if (active) {
+          setCategories(response.data.results ?? response.data);
+        }
+      } catch (err) {
+        console.error("Failed to load service categories:", err);
       }
     };
 
-    fetchCategories();
     const fetchProfile = async () => {
       try {
         const response = await api.get("/technicians/profile/");
@@ -60,6 +81,8 @@ function TechnicianOnboarding() {
           bio: data.bio ?? "",
           experience_years: data.experience_years ?? 0,
           location: data.location ?? "",
+          latitude: data.latitude ?? "",
+          longitude: data.longitude ?? "",
           phone_number: data.phone_number ?? "",
           is_available: data.is_available ?? true,
           category: data.category ?? "",
@@ -67,11 +90,15 @@ function TechnicianOnboarding() {
         });
 
         setPhotoPreview(data.profile_photo ?? "");
+
+        if (data.latitude != null && data.longitude != null) {
+          setLocationMessage("Your service location is saved.");
+        }
       } catch (err) {
         if (active) {
           setError(
             err.response?.data?.detail ||
-            "Unable to load your profile. Please refresh."
+              "Unable to load your profile. Please refresh."
           );
         }
       } finally {
@@ -79,6 +106,7 @@ function TechnicianOnboarding() {
       }
     };
 
+    fetchCategories();
     fetchProfile();
 
     return () => {
@@ -96,12 +124,63 @@ function TechnicianOnboarding() {
         type === "checkbox"
           ? checked
           : type === "number"
-            ? value === "" ? "" : Number(value)
+            ? value === ""
+              ? ""
+              : Number(value)
             : value,
     }));
 
     setError("");
     setSuccess("");
+  };
+
+  // Capture technician's service location
+  const handleGetLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationMessage(
+        "Your browser does not support location access."
+      );
+      return;
+    }
+
+    setLocationLoading(true);
+    setLocationMessage("");
+    setError("");
+    setSuccess("");
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setFormData((prev) => ({
+          ...prev,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6),
+        }));
+
+        setLocationMessage(
+          "Service location captured successfully. Save your profile to update it."
+        );
+        setLocationLoading(false);
+      },
+      (geoError) => {
+        const messages = {
+          1: "Location permission denied. Allow location access in your browser.",
+          2: "Your location is unavailable. Please try again.",
+          3: "Location request timed out. Please try again.",
+        };
+
+        setLocationMessage(
+          messages[geoError.code] ||
+            "Unable to detect your location."
+        );
+
+        setLocationLoading(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 60000,
+      }
+    );
   };
 
   // Handle profile photo
@@ -149,10 +228,12 @@ function TechnicianOnboarding() {
       setError("Please enter your working location.");
       return;
     }
+
     if (!formData.category) {
       setError("Please select your service category.");
       return;
     }
+
     if (!formData.phone_number.trim()) {
       setError("Please enter your contact number.");
       return;
@@ -164,7 +245,11 @@ function TechnicianOnboarding() {
       const payload = new FormData();
 
       Object.entries(formData).forEach(([key, value]) => {
-        if (value !== null && value !== undefined && value !== "") {
+        if (
+          value !== null &&
+          value !== undefined &&
+          value !== ""
+        ) {
           payload.append(key, value);
         }
       });
@@ -176,7 +261,18 @@ function TechnicianOnboarding() {
         profile_photo: null,
       }));
 
-      setSuccess("Your professional profile has been saved.");
+      setSuccess(
+        hasCoordinates
+          ? "Your professional profile and service location have been saved."
+          : "Your professional profile has been saved. Add your GPS location to appear in radius-based searches."
+      );
+      navigate("/technician/dashboard");
+
+      if (!hasCoordinates) {
+        setLocationMessage(
+          "GPS location not set. Customers won't find you through radius-based searches yet."
+        );
+      }
     } catch (err) {
       const data = err.response?.data;
 
@@ -201,7 +297,9 @@ function TechnicianOnboarding() {
       <div className="flex min-h-screen items-center justify-center bg-[#F7F8F4]">
         <div className="text-center">
           <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-[#D9E83F] border-t-[#202827]" />
-          <p className="text-sm text-muted">Preparing your profile...</p>
+          <p className="text-sm text-muted">
+            Preparing your profile...
+          </p>
         </div>
       </div>
     );
@@ -210,35 +308,35 @@ function TechnicianOnboarding() {
   return (
     <div className="min-h-screen bg-[#F7F8F4] lg:grid lg:grid-cols-[340px_1fr]">
       {/* LEFT BRAND PANEL */}
-      <aside className="relative flex min-h-screen flex-col justify-between bg-charcoal px-7 py-7 text-white md:px-10 lg:sticky lg:top-0 lg:h-screen lg:min-h-0 lg:px-10 lg:py-8">        <div>
-        <a href="/" className="inline-flex items-center gap-2">
-          <span className="display-font text-4xl font-bold tracking-tight">
-            LOCOS
-          </span>
-          <span className="h-3 w-3 rounded-full bg-brand" />
-        </a>
+      <aside className="relative flex min-h-screen flex-col justify-between bg-charcoal px-7 py-7 text-white md:px-10 lg:sticky lg:top-0 lg:h-screen lg:min-h-0 lg:px-10 lg:py-8">
+        <div>
+          <a href="/" className="inline-flex items-center gap-2">
+            <span className="display-font text-4xl font-bold tracking-tight">
+              LOCOS
+            </span>
+            <span className="h-3 w-3 rounded-full bg-brand" />
+          </a>
 
-        <div className="mt-10 max-w-sm lg:mt-14">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-brand">
-            Technician registration
-          </p>
+          <div className="mt-10 max-w-sm lg:mt-14">
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-brand">
+              Technician registration
+            </p>
 
-          <h1 className="display-font mt-5 text-5xl font-bold leading-[0.95]">
-            Your skills.
-            <br />
-            Your reputation.
-            <br />
-            Your business.
-          </h1>
+            <h1 className="display-font mt-5 text-5xl font-bold leading-[0.95]">
+              Your skills.
+              <br />
+              Your reputation.
+              <br />
+              Your business.
+            </h1>
 
-          <p className="mt-6 text-sm leading-7 text-white/60">
-            Create your professional identity on Locos.
-            Help customers discover your expertise and
-            connect with you for their service needs.
-          </p>
+            <p className="mt-6 text-sm leading-7 text-white/60">
+              Create your professional identity on Locos.
+              Help customers discover your expertise and
+              connect with you for their service needs.
+            </p>
+          </div>
         </div>
-      </div>
-
 
         {/* PROFILE COMPLETION */}
         <div className="mt-8 shrink-0 border-t border-white/15 pt-5">
@@ -266,7 +364,7 @@ function TechnicianOnboarding() {
 
           <div className="mt-3 flex items-center justify-between">
             <p className="text-xs text-white/50">
-              {completedFields} of 5 completed
+              {completedFields} of 7 completed
             </p>
             <p className="text-xs font-semibold text-brand">
               {completion === 100 ? "All done!" : "Keep going"}
@@ -277,34 +375,44 @@ function TechnicianOnboarding() {
             LOCOS — Connecting local talent with local needs.
           </p>
         </div>
-
       </aside>
 
       {/* RIGHT CONTENT */}
       <main className="min-w-0 bg-[#F1F3EC] px-5 py-8 md:px-10 md:py-10 lg:px-12 lg:py-12">
         <div className="mx-auto max-w-3xl">
           {/* Heading */}
-          <div className="mb-10">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">
-              Professional profile
-            </p>
+<div className="mb-10">
+  <div className="mb-8 flex justify-start">
+    <button
+      type="button"
+      onClick={() => navigate("/technician/dashboard")}
+      className="inline-flex items-center gap-2 border border-border bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:border-charcoal hover:bg-input"
+    >
+      <ArrowLeft size={17} />
+      Back to Dashboard
+    </button>
+  </div>
 
-            <h2 className="display-font mt-3 text-5xl font-bold leading-none text-charcoal md:text-6xl">
-              Tell us about yourself.
-            </h2>
+  <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">
+    Professional profile
+  </p>
 
-            <p className="mt-5 max-w-xl text-sm leading-7 text-muted">
-              Your profile is how customers get to know you.
-              Add accurate information about your experience,
-              location and availability.
-            </p>
-          </div>
+  <h2 className="display-font mt-3 text-5xl font-bold leading-none text-charcoal md:text-6xl">
+    Tell us about yourself.
+  </h2>
+
+  <p className="mt-5 max-w-xl text-sm leading-7 text-muted">
+    Your profile is how customers get to know you.
+    Add accurate information about your experience,
+    location and availability.
+  </p>
+</div>
 
           <form onSubmit={handleSubmit} className="space-y-8">
-
             {/* PHOTO SECTION */}
             <section className="relative overflow-hidden border border-[#DDE2D8] bg-white p-6 shadow-sm transition-shadow duration-200 hover:shadow-md md:p-7">
               <div className="absolute left-0 top-0 h-1 w-16 bg-brand" />
+
               <div className="mb-6">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">
                   01 / Identity
@@ -350,6 +458,7 @@ function TechnicianOnboarding() {
             {/* PROFESSIONAL DETAILS */}
             <section className="relative overflow-hidden border border-[#DDE2D8] bg-white p-6 shadow-sm transition-shadow duration-200 hover:shadow-md md:p-7">
               <div className="absolute left-0 top-0 h-1 w-16 bg-brand" />
+
               <div className="mb-7">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">
                   02 / Expertise
@@ -360,7 +469,6 @@ function TechnicianOnboarding() {
               </div>
 
               <div className="space-y-6">
-
                 <div>
                   <label
                     htmlFor="bio"
@@ -384,6 +492,7 @@ function TechnicianOnboarding() {
                     {formData.bio.length}/1000
                   </p>
                 </div>
+
                 <div>
                   <label className="mb-2 block text-sm font-medium text-charcoal">
                     Service Category
@@ -392,15 +501,12 @@ function TechnicianOnboarding() {
                   <select
                     name="category"
                     value={formData.category || ""}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        category: e.target.value,
-                      })
-                    }
+                    onChange={handleChange}
                     className="w-full rounded-lg border border-border bg-input px-4 py-3 text-sm outline-none focus:border-charcoal"
                   >
-                    <option value="">Select your service category</option>
+                    <option value="">
+                      Select your service category
+                    </option>
 
                     {categories.map((category) => (
                       <option key={category.id} value={category.id}>
@@ -409,6 +515,7 @@ function TechnicianOnboarding() {
                     ))}
                   </select>
                 </div>
+
                 <div>
                   <label
                     htmlFor="experience_years"
@@ -427,30 +534,36 @@ function TechnicianOnboarding() {
                     className="w-full border border-border bg-input p-4 text-sm outline-none transition focus:border-charcoal"
                   />
                 </div>
-
               </div>
             </section>
 
-            {/* CONTACT DETAILS */}
+            {/* CONTACT AND SERVICE LOCATION */}
             <section className="relative overflow-hidden border border-[#DDE2D8] bg-white p-6 shadow-sm transition-shadow duration-200 hover:shadow-md md:p-7">
               <div className="absolute left-0 top-0 h-1 w-16 bg-brand" />
+
               <div className="mb-7">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">
-                  03 / Contact
+                  03 / Contact & Location
                 </p>
+
                 <h3 className="display-font mt-2 text-3xl font-bold text-charcoal">
-                  Where can customers find you?
+                  Where do you provide services?
                 </h3>
+
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Set your service base so nearby customers can
+                  discover you. This does not have to be your home address.
+                </p>
               </div>
 
               <div className="space-y-6">
-
+                {/* Text location */}
                 <div>
                   <label
                     htmlFor="location"
                     className="mb-2 block text-sm font-semibold text-charcoal"
                   >
-                    Working location
+                    Working area / city
                   </label>
 
                   <input
@@ -460,11 +573,82 @@ function TechnicianOnboarding() {
                     value={formData.location}
                     onChange={handleChange}
                     maxLength={255}
-                    placeholder="e.g. Madurai, Tamil Nadu"
+                    placeholder="e.g. Anna Nagar, Madurai"
                     className="w-full border border-border bg-input p-4 text-sm outline-none transition focus:border-charcoal"
                   />
                 </div>
 
+                {/* GPS location */}
+                <div className="rounded-xl border border-border bg-input p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand text-charcoal">
+                      <MapPin size={22} />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-semibold text-charcoal">
+                        Precise service location
+                      </h4>
+
+                      <p className="mt-1 text-xs leading-5 text-muted">
+                        Capture GPS coordinates to appear in nearby
+                        technician searches.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGetLocation}
+                    disabled={locationLoading}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#394442] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  >
+                    <LocateFixed size={17} />
+                    {locationLoading
+                      ? "Detecting location..."
+                      : hasCoordinates
+                        ? "Update service location"
+                        : "Set my service location"}
+                  </button>
+
+                  {hasCoordinates && (
+                    <div className="mt-4 flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
+                      <CheckCircle2
+                        size={17}
+                        className="mt-0.5 shrink-0"
+                      />
+
+                      <div>
+                        <p className="text-sm font-semibold">
+                          GPS location captured
+                        </p>
+                        <p className="mt-1 text-xs">
+                          Latitude: {Number(formData.latitude).toFixed(6)}
+                        </p>
+                        <p className="text-xs">
+                          Longitude: {Number(formData.longitude).toFixed(6)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {locationMessage && (
+                    <p className="mt-3 text-xs leading-5 text-muted">
+                      {locationMessage}
+                    </p>
+                  )}
+
+                  {!hasCoordinates && (
+                    <p className="mt-3 text-xs leading-5 text-muted">
+                      GPS coordinates are needed for radius-based discovery.
+                      You can save your profile without them, but customers
+                      won't find you using the distance filter until you
+                      set them.
+                    </p>
+                  )}
+                </div>
+
+                {/* Phone */}
                 <div>
                   <label
                     htmlFor="phone_number"
@@ -484,7 +668,6 @@ function TechnicianOnboarding() {
                     className="w-full border border-border bg-input p-4 text-sm outline-none transition focus:border-charcoal"
                   />
                 </div>
-
               </div>
             </section>
 
@@ -516,14 +699,16 @@ function TechnicianOnboarding() {
                     is_available: !prev.is_available,
                   }))
                 }
-                className={`relative h-7 w-12 shrink-0 rounded-full transition ${formData.is_available
-                  ? "bg-charcoal"
-                  : "bg-gray-300"
-                  }`}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+                  formData.is_available
+                    ? "bg-charcoal"
+                    : "bg-gray-300"
+                }`}
               >
                 <span
-                  className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${formData.is_available ? "left-6" : "left-1"
-                    }`}
+                  className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${
+                    formData.is_available ? "left-6" : "left-1"
+                  }`}
                 />
               </button>
             </section>
@@ -548,16 +733,16 @@ function TechnicianOnboarding() {
                 disabled={saving}
                 className="w-full bg-brand px-6 py-5 text-sm font-bold uppercase tracking-[0.15em] text-charcoal transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {saving ? "Saving your profile..." : "Save professional profile"}
+                {saving
+                  ? "Saving your profile..."
+                  : "Save professional profile"}
               </button>
 
               <p className="mt-4 text-center text-xs text-muted">
                 You can update your professional information later.
               </p>
             </div>
-
           </form>
-
         </div>
       </main>
     </div>
