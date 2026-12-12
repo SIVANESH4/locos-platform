@@ -120,7 +120,9 @@ function Navbar() {
                 aria-label="Main navigation"
                 className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12 xl:px-16"
             >
-                <Logo className="text-2xl" />
+                <Link to="/" aria-label="Locos home">
+  <Logo className="text-2xl" />
+</Link>
 
                 <div className="hidden items-center gap-9 lg:flex">
                     {links.map((link) => (
@@ -167,7 +169,7 @@ function Navbar() {
             {menuOpen && (
                 <div
                     id="locos-mobile-menu"
-                    className="absolute left-0 top-full w-full border-b border-border bg-surface px-5 py-6 shadow-lg sm:hidden"
+                    className="absolute left-0 top-full w-full border-b border-border bg-surface px-5 py-6 shadow-lg lg:hidden"
                 >
                     <div className="flex flex-col">
                         {links.map((link) => (

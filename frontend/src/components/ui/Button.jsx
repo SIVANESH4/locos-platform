@@ -1,3 +1,4 @@
+
 const variants = {
   primary: "bg-brand text-charcoal hover:brightness-95",
   secondary:
@@ -12,6 +13,8 @@ function Button({
   onClick,
   className = "",
 }) {
+  const variantClass = variants[variant] ?? variants.primary;
+
   return (
     <button
       type={type}
@@ -26,9 +29,13 @@ function Button({
         text-sm
         transition
         duration-200
+        focus-visible:outline-none
+        focus-visible:ring-2
+        focus-visible:ring-charcoal
+        focus-visible:ring-offset-2
         disabled:cursor-not-allowed
         disabled:opacity-50
-        ${variants[variant]}
+        ${variantClass}
         ${className}
       `}
     >

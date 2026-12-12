@@ -1,25 +1,91 @@
 
 import axios from "axios";
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
+
 const api = axios.create({
-  baseURL: "http://127.0.0.1:8000/api",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Separate Axios instance for refreshing tokens.
-// Prevents the refresh request from triggering its own interceptor.
 const refreshApi = axios.create({
-  baseURL: "http://127.0.0.1:8000/api",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Attach access token to outgoing requests.
+let refreshPromise = null;
+
+export const clearAuthTokens = () => {
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+};
+
+export const refreshAccessToken = async () => {
+  const refreshToken = localStorage.getItem("refresh_token");
+
+  if (!refreshToken) {
+    clearAuthTokens();
+    throw new Error("No refresh token available.");
+  }
+
+  if (!refreshPromise) {
+    refreshPromise = refreshApi
+      .post("/auth/token/refresh/", {
+        refresh: refreshToken,
+      })
+      .then((response) => {
+        const newAccessToken = response.data.access;
+
+        if (!newAccessToken) {
+          throw new Error(
+            "Refresh response did not contain an access token."
+          );
+        }
+
+        localStorage.setItem("access_token", newAccessToken);
+
+        if (response.data.refresh) {
+          localStorage.setItem(
+            "refresh_token",
+            response.data.refresh
+          );
+        }
+
+        return newAccessToken;
+      })
+      .catch((error) => {
+        const isInvalidRefreshToken =
+          error.response?.data?.code === "token_not_valid";
+
+        if (isInvalidRefreshToken) {
+          clearAuthTokens();
+        }
+
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+};
+
 api.interceptors.request.use(
   (config) => {
+    // Let the browser/Axios generate the multipart boundary.
+    if (
+      typeof FormData !== "undefined" &&
+      config.data instanceof FormData
+    ) {
+      config.headers.delete("Content-Type");
+    }
+
     const accessToken = localStorage.getItem("access_token");
 
     if (accessToken) {
@@ -31,51 +97,48 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Handle expired access tokens.
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !originalRequest.url?.includes("/auth/login/") &&
-      !originalRequest.url?.includes("/auth/register/") &&
-      !originalRequest.url?.includes("/auth/token/refresh/")
-    ) {
-      originalRequest._retry = true;
-
-      const refreshToken = localStorage.getItem("refresh_token");
-
-      if (!refreshToken) {
-        localStorage.removeItem("access_token");
-        return Promise.reject(error);
-      }
-
-      try {
-        const response = await refreshApi.post("/auth/token/refresh/", {
-          refresh: refreshToken,
-        });
-
-        const newAccessToken = response.data.access;
-
-        localStorage.setItem("access_token", newAccessToken);
-
-        originalRequest.headers.Authorization =
-          `Bearer ${newAccessToken}`;
-
-        return api(originalRequest);
-      } catch (refreshError) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-
-        return Promise.reject(refreshError);
-      }
+    if (!originalRequest) {
+      return Promise.reject(error);
     }
 
-    return Promise.reject(error);
+    const isTokenInvalid =
+      error.response?.data?.code === "token_not_valid";
+
+    const excludedUrls = [
+      "/auth/login/",
+      "/auth/register/",
+      "/auth/token/refresh/",
+    ];
+
+    const isExcludedRequest = excludedUrls.some((url) =>
+      originalRequest.url?.includes(url)
+    );
+
+    if (
+      !isTokenInvalid ||
+      originalRequest._retry ||
+      isExcludedRequest
+    ) {
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+
+    try {
+      const newAccessToken = await refreshAccessToken();
+
+      originalRequest.headers = originalRequest.headers || {};
+      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+      return api(originalRequest);
+    } catch (refreshError) {
+      return Promise.reject(refreshError);
+    }
   }
 );
 

@@ -1,4 +1,5 @@
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics
@@ -17,17 +18,20 @@ class BookingReviewCreateView(generics.CreateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_booking(self):
-        booking = get_object_or_404(
-            Booking,
-            pk=self.kwargs["booking_id"],
-        )
-
-        if booking.customer_id != self.request.user.id:
-            raise PermissionDenied(
-                "You can only review your own bookings."
+        if not hasattr(self, "_booking"):
+            booking = get_object_or_404(
+                Booking.objects.select_for_update(),
+                pk=self.kwargs["booking_id"],
             )
 
-        return booking
+            if booking.customer_id != self.request.user.id:
+                raise PermissionDenied(
+                    "You can only review your own bookings."
+                )
+
+            self._booking = booking
+
+        return self._booking
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -35,8 +39,11 @@ class BookingReviewCreateView(generics.CreateAPIView):
         return context
 
     def perform_create(self, serializer):
-        booking = self.get_booking()
-        serializer.save(booking=booking)
+        serializer.save(booking=self.get_booking())
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
 
 class TechnicianReviewListView(generics.ListAPIView):
@@ -55,5 +62,8 @@ class TechnicianReviewListView(generics.ListAPIView):
                 booking__technician=technician,
                 booking__status=Booking.Status.COMPLETED,
             )
-            .select_related("booking", "booking__customer")
+            .select_related(
+                "booking",
+                "booking__customer",
+            )
         )

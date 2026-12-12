@@ -1,9 +1,28 @@
+
 from django.urls import path
-from .views import *
+
+from .views import (
+    BookingListCreateView,
+    BookingAcceptView,
+    BookingRejectView,
+    BookingCancelView,
+    BookingStartView,
+    BookingCompletionView,
+    BookingDisputeView,
+)
+
 
 urlpatterns = [
-path("", BookingListCreateView.as_view(), name="booking-list-create"),
-path("<int:pk>/accept/", BookingAcceptView.as_view(), name="booking-accept"),
+    path(
+        "",
+        BookingListCreateView.as_view(),
+        name="booking-list-create",
+    ),
+    path(
+        "<int:pk>/accept/",
+        BookingAcceptView.as_view(),
+        name="booking-accept",
+    ),
     path(
         "<int:pk>/reject/",
         BookingRejectView.as_view(),
@@ -25,8 +44,8 @@ path("<int:pk>/accept/", BookingAcceptView.as_view(), name="booking-accept"),
         name="booking-confirm-completion",
     ),
     path(
-    "<int:pk>/dispute/",
-    BookingDisputeView.as_view(),
-    name="booking-dispute",
-),
+        "<int:pk>/dispute/",
+        BookingDisputeView.as_view(),
+        name="booking-dispute",
+    ),
 ]

@@ -30,22 +30,30 @@ function TechnicianProfile() {
   const [categories, setCategories] = useState([]);
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
 
   const [personalInfo, setPersonalInfo] = useState({
-    first_name: "",
-    last_name: "",
+    first_name: user?.first_name || "",
+    last_name: user?.last_name || "",
   });
 
+  const [errors, setErrors] = useState({});
+
+  // Fetch profile and categories once.
   useEffect(() => {
+    let isMounted = true;
+
     const fetchProfile = async () => {
       try {
         const [profileResponse, categoryResponse] = await Promise.all([
           api.get("/technicians/profile/"),
           api.get("/categories/"),
         ]);
+
+        if (!isMounted) return;
 
         const data = profileResponse.data;
 
@@ -65,20 +73,32 @@ function TechnicianProfile() {
         setCategories(
           categoryResponse.data.results ?? categoryResponse.data
         );
-
-        setPersonalInfo({
-          first_name: user?.first_name || "",
-          last_name: user?.last_name || "",
-        });
       } catch (error) {
-        toast.error("Unable to load your profile.");
+        if (isMounted) {
+          toast.error("Unable to load your profile.");
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchProfile();
-  }, [user?.first_name, user?.last_name]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Clean up temporary image preview URLs.
+  useEffect(() => {
+    return () => {
+      if (photoPreview.startsWith("blob:")) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
 
   const handleProfileChange = (event) => {
     const { name, value } = event.target;
@@ -86,6 +106,11 @@ function TechnicianProfile() {
     setProfile((previous) => ({
       ...previous,
       [name]: value,
+    }));
+
+    setErrors((previous) => ({
+      ...previous,
+      [name]: "",
     }));
   };
 
@@ -96,6 +121,11 @@ function TechnicianProfile() {
       ...previous,
       [name]: value,
     }));
+
+    setErrors((previous) => ({
+      ...previous,
+      [name]: "",
+    }));
   };
 
   const handlePhotoChange = (event) => {
@@ -104,7 +134,16 @@ function TechnicianProfile() {
     if (!selectedFile) return;
 
     if (!selectedFile.type.startsWith("image/")) {
-      toast.error("Please select an image file.");
+      toast.error("Please select a valid image file.");
+      event.target.value = "";
+      return;
+    }
+
+    const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+    if (selectedFile.size > MAX_FILE_SIZE) {
+      toast.error("Image size must be less than 5 MB.");
+      event.target.value = "";
       return;
     }
 
@@ -129,15 +168,22 @@ function TechnicianProfile() {
         }));
 
         setLocationLoading(false);
-        toast.success("Service location captured. Save your profile to update it.");
+
+        toast.success(
+          "Service location captured. Save your profile to update it."
+        );
       },
       (error) => {
         setLocationLoading(false);
 
         if (error.code === error.PERMISSION_DENIED) {
-          toast.error("Location permission denied. Please allow location access.");
+          toast.error(
+            "Location permission denied. Please allow location access."
+          );
         } else if (error.code === error.TIMEOUT) {
-          toast.error("Location request timed out. Please try again.");
+          toast.error(
+            "Location request timed out. Please try again."
+          );
         } else {
           toast.error("Unable to get your current location.");
         }
@@ -156,21 +202,37 @@ function TechnicianProfile() {
     profile.latitude !== null &&
     profile.longitude !== null;
 
+  const getErrorMessage = (data) => {
+    if (!data || typeof data !== "object") {
+      return "Unable to update your profile. Please try again.";
+    }
+
+    return Object.entries(data)
+      .map(([field, messages]) => {
+        const message = Array.isArray(messages)
+          ? messages.join(" ")
+          : String(messages);
+
+        return `${field}: ${message}`;
+      })
+      .join(" ");
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
     try {
       setSaving(true);
+      setErrors({});
 
-      // Update account information.
-      const userResponse = await api.patch("/auth/me/", personalInfo);
-      setUser(userResponse.data);
-
-      // Update technician profile.
+      // Prepare technician profile data.
       const formData = new FormData();
 
       formData.append("bio", profile.bio);
-      formData.append("experience_years", profile.experience_years);
+      formData.append(
+        "experience_years",
+        profile.experience_years
+      );
       formData.append("location", profile.location);
       formData.append("phone_number", profile.phone_number);
       formData.append("category", profile.category);
@@ -185,34 +247,68 @@ function TechnicianProfile() {
         formData.append("profile_photo", photo);
       }
 
-      await api.patch("/technicians/profile/", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      // Update technician profile first.
+      const profileResponse = await api.patch(
+        "/technicians/profile/",
+        formData
+      );
 
-      toast.success("Profile updated successfully.");
-      setPhoto(null);
+      // Update account information separately.
+      try {
+        const userResponse = await api.patch(
+          "/auth/me/",
+          personalInfo
+        );
+
+        setUser(userResponse.data);
+
+        // Update preview with the saved server image.
+        if (profileResponse.data.profile_photo) {
+          setPhotoPreview(profileResponse.data.profile_photo);
+        }
+
+        setPhoto(null);
+
+        toast.success("Profile updated successfully.");
+      } catch (userError) {
+        // Technician profile was saved, but account update failed.
+        if (profileResponse.data.profile_photo) {
+          setPhotoPreview(profileResponse.data.profile_photo);
+        }
+
+        setPhoto(null);
+
+        toast.error(
+          "Professional profile saved, but personal information could not be updated. Please try saving again."
+        );
+
+        setErrors({
+          ...userError.response?.data,
+        });
+      }
     } catch (error) {
       const responseData = error.response?.data;
 
-      const message = responseData
-        ? Object.entries(responseData)
-            .map(([field, messages]) =>
-              `${field}: ${
-                Array.isArray(messages)
-                  ? messages.join(" ")
-                  : messages
-              }`
-            )
-            .join(" ")
-        : "Unable to update your profile.";
+      if (responseData && typeof responseData === "object") {
+        const fieldErrors = {};
 
-      toast.error(message);
+        Object.entries(responseData).forEach(([field, messages]) => {
+          fieldErrors[field] = Array.isArray(messages)
+            ? messages[0]
+            : messages;
+        });
+
+        setErrors(fieldErrors);
+      }
+
+      toast.error(getErrorMessage(responseData));
     } finally {
       setSaving(false);
     }
   };
+
+  const inputClass =
+    "h-12 w-full rounded-lg border border-border bg-input px-4 text-sm text-charcoal outline-none transition focus:border-charcoal";
 
   if (loading) {
     return (
@@ -224,6 +320,7 @@ function TechnicianProfile() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
+      {/* Page heading */}
       <section>
         <p className="text-xs font-semibold uppercase tracking-[2px] text-muted">
           Technician workspace
@@ -250,7 +347,7 @@ function TechnicianProfile() {
               {photoPreview ? (
                 <img
                   src={photoPreview}
-                  alt="Profile"
+                  alt="Technician profile"
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -259,11 +356,15 @@ function TechnicianProfile() {
             </div>
 
             <div>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-charcoal transition hover:bg-input">
+              <label
+                htmlFor="profile_photo"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-charcoal transition hover:bg-input"
+              >
                 <Camera size={17} />
                 Change photo
 
                 <input
+                  id="profile_photo"
                   type="file"
                   accept="image/*"
                   onChange={handlePhotoChange}
@@ -272,7 +373,7 @@ function TechnicianProfile() {
               </label>
 
               <p className="mt-2 text-xs text-muted">
-                Choose an image for your professional profile.
+                Choose an image for your professional profile. Maximum size: 5 MB.
               </p>
             </div>
           </div>
@@ -284,6 +385,7 @@ function TechnicianProfile() {
             <h2 className="font-semibold text-charcoal">
               Personal information
             </h2>
+
             <p className="mt-1 text-xs text-muted">
               Your account details.
             </p>
@@ -291,41 +393,74 @@ function TechnicianProfile() {
 
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-medium text-charcoal">
+              <label
+                htmlFor="first_name"
+                className="mb-2 block text-sm font-medium text-charcoal"
+              >
                 First name
               </label>
+
               <input
+                id="first_name"
                 name="first_name"
                 value={personalInfo.first_name}
                 onChange={handlePersonalChange}
                 required
-                className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+                autoComplete="given-name"
+                aria-invalid={Boolean(errors.first_name)}
+                className={inputClass}
               />
+
+              {errors.first_name && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.first_name}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-charcoal">
+              <label
+                htmlFor="last_name"
+                className="mb-2 block text-sm font-medium text-charcoal"
+              >
                 Last name
               </label>
+
               <input
+                id="last_name"
                 name="last_name"
                 value={personalInfo.last_name}
                 onChange={handlePersonalChange}
                 required
-                className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+                autoComplete="family-name"
+                aria-invalid={Boolean(errors.last_name)}
+                className={inputClass}
               />
+
+              {errors.last_name && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.last_name}
+                </p>
+              )}
             </div>
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-charcoal">
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-medium text-charcoal"
+            >
               Email address
             </label>
+
             <input
+              id="email"
+              type="email"
               value={user?.email || ""}
-              disabled
+              readOnly
               className="h-12 w-full cursor-not-allowed rounded-lg border border-border bg-gray-100 px-4 text-sm text-muted"
             />
+
             <p className="mt-1 text-xs text-muted">
               Email address cannot be changed here.
             </p>
@@ -338,22 +473,28 @@ function TechnicianProfile() {
             <h2 className="font-semibold text-charcoal">
               Professional information
             </h2>
+
             <p className="mt-1 text-xs text-muted">
               Information customers see on your technician profile.
             </p>
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-charcoal">
+            <label
+              htmlFor="category"
+              className="mb-2 block text-sm font-medium text-charcoal"
+            >
               Service category
             </label>
 
             <select
+              id="category"
               name="category"
               value={profile.category}
               onChange={handleProfileChange}
               required
-              className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+              aria-invalid={Boolean(errors.category)}
+              className={inputClass}
             >
               <option value="">Select your category</option>
 
@@ -363,67 +504,117 @@ function TechnicianProfile() {
                 </option>
               ))}
             </select>
+
+            {errors.category && (
+              <p className="mt-1 text-xs text-red-600">
+                {errors.category}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-charcoal">
+            <label
+              htmlFor="bio"
+              className="mb-2 block text-sm font-medium text-charcoal"
+            >
               Professional bio
             </label>
 
             <textarea
+              id="bio"
               name="bio"
               rows={5}
+              maxLength={1000}
               value={profile.bio}
               onChange={handleProfileChange}
               placeholder="Describe your skills and professional experience..."
+              aria-invalid={Boolean(errors.bio)}
               className="w-full rounded-lg border border-border bg-input p-4 text-sm outline-none focus:border-charcoal"
             />
+
+            <p className="mt-1 text-right text-xs text-muted">
+              {profile.bio.length}/1000
+            </p>
+
+            {errors.bio && (
+              <p className="mt-1 text-xs text-red-600">
+                {errors.bio}
+              </p>
+            )}
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-medium text-charcoal">
+              <label
+                htmlFor="experience_years"
+                className="mb-2 block text-sm font-medium text-charcoal"
+              >
                 Years of experience
               </label>
 
               <input
+                id="experience_years"
                 type="number"
                 name="experience_years"
                 min="0"
+                step="1"
                 value={profile.experience_years}
                 onChange={handleProfileChange}
                 required
-                className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+                aria-invalid={Boolean(errors.experience_years)}
+                className={inputClass}
               />
+
+              {errors.experience_years && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.experience_years}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-charcoal">
+              <label
+                htmlFor="phone_number"
+                className="mb-2 block text-sm font-medium text-charcoal"
+              >
                 Phone number
               </label>
 
               <input
+                id="phone_number"
                 type="tel"
                 name="phone_number"
+                maxLength={20}
                 value={profile.phone_number}
                 onChange={handleProfileChange}
-                className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+                aria-invalid={Boolean(errors.phone_number)}
+                className={inputClass}
               />
+
+              {errors.phone_number && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.phone_number}
+                </p>
+              )}
             </div>
           </div>
 
           {/* Service area */}
           <div>
-            <label className="mb-2 block text-sm font-medium text-charcoal">
+            <label
+              htmlFor="location"
+              className="mb-2 block text-sm font-medium text-charcoal"
+            >
               Service area
             </label>
 
             <input
+              id="location"
               name="location"
               value={profile.location}
               onChange={handleProfileChange}
               placeholder="Enter your service area (e.g. Anna Nagar, Madurai)"
-              className="h-12 w-full rounded-lg border border-border bg-input px-4 text-sm outline-none focus:border-charcoal"
+              className={inputClass}
             />
 
             <p className="mt-2 text-xs text-muted">
@@ -442,6 +633,7 @@ function TechnicianProfile() {
                 <h3 className="text-sm font-semibold text-charcoal">
                   Service location coordinates
                 </h3>
+
                 <p className="mt-1 text-xs leading-5 text-muted">
                   Set your service base location so nearby customers can
                   discover you using distance filters. This does not need
@@ -453,11 +645,16 @@ function TechnicianProfile() {
             <div className="mt-5">
               {hasCoordinates ? (
                 <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3">
-                  <CheckCircle2 size={18} className="shrink-0 text-green-700" />
+                  <CheckCircle2
+                    size={18}
+                    className="shrink-0 text-green-700"
+                  />
+
                   <div>
                     <p className="text-sm font-semibold text-green-800">
                       Service coordinates set
                     </p>
+
                     <p className="mt-0.5 text-xs text-green-700">
                       Your GPS location is ready to be saved.
                     </p>
@@ -476,6 +673,7 @@ function TechnicianProfile() {
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-charcoal/90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 <LocateFixed size={17} />
+
                 {locationLoading
                   ? "Getting your location..."
                   : hasCoordinates
@@ -497,6 +695,7 @@ function TechnicianProfile() {
             <h2 className="font-semibold text-charcoal">
               Service availability
             </h2>
+
             <p className="mt-1 text-xs text-muted">
               Control whether customers can find you as an available technician.
             </p>

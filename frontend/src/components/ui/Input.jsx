@@ -1,3 +1,4 @@
+
 function Input({
   label,
   error,
@@ -8,6 +9,8 @@ function Input({
   labelClassName = "",
   ...props
 }) {
+  const errorId = id ? `${id}-error` : undefined;
+
   return (
     <div className="w-full">
       {label && (
@@ -24,6 +27,8 @@ function Input({
         type={type}
         {...register}
         {...props}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         className={`
           h-12 w-full border bg-input px-4 text-sm text-charcoal
           outline-none transition placeholder:text-[#9AA19B]
@@ -34,7 +39,13 @@ function Input({
       />
 
       {error && (
-        <p className="mt-1.5 text-xs text-red-600">{error}</p>
+        <p
+          id={errorId}
+          role="alert"
+          className="mt-1.5 text-xs text-red-600"
+        >
+          {error}
+        </p>
       )}
     </div>
   );

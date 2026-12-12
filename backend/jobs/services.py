@@ -5,9 +5,21 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from .models import Booking
+from notifications.models import Notification
+from notifications.services import NotificationService
 
 
 class BookingService:
+
+    @staticmethod
+    def notify_booking_rejected(booking, message):
+        NotificationService.create_notification(
+            recipient=booking.customer,
+            booking=booking,
+            notification_type=Notification.NotificationType.BOOKING_REJECTED,
+            title="Booking rejected",
+            message=message,
+        )
 
     @staticmethod
     @transaction.atomic
@@ -88,13 +100,24 @@ class BookingService:
         if overlapping_active:
             booking.status = Booking.Status.REJECTED
             booking.save(update_fields=["status", "updated_at"])
+
+            BookingService.notify_booking_rejected(
+                booking,
+                (
+                    "Your booking request could not be accepted because "
+                    "the technician has another booking during that time."
+                ),
+            )
+
             return booking
 
         booking.status = Booking.Status.ACCEPTED
         booking.save(update_fields=["status", "updated_at"])
 
-        competing_requests = (
-            Booking.objects.filter(
+        competing_requests = list(
+            Booking.objects.select_for_update()
+            .select_related("customer")
+            .filter(
                 technician=technician,
                 status=Booking.Status.REQUESTED,
                 scheduled_at__lt=booking.scheduled_end,
@@ -107,10 +130,25 @@ class BookingService:
             )
         )
 
-        competing_requests.update(
-            status=Booking.Status.REJECTED,
-            updated_at=now,
-        )
+        if competing_requests:
+            competing_ids = [item.pk for item in competing_requests]
+
+            Booking.objects.filter(
+                pk__in=competing_ids
+            ).update(
+                status=Booking.Status.REJECTED,
+                updated_at=now,
+            )
+
+            for competing_booking in competing_requests:
+                BookingService.notify_booking_rejected(
+                    competing_booking,
+                    (
+                        "Your booking request was rejected because "
+                        "the technician accepted another booking "
+                        "for an overlapping time."
+                    ),
+                )
 
         return booking
 
@@ -162,7 +200,7 @@ class BookingService:
         booking.save(update_fields=["status", "updated_at"])
 
         return booking
-    
+
     @staticmethod
     @transaction.atomic
     def start_booking(*, booking_id, technician_user):
@@ -178,7 +216,7 @@ class BookingService:
         booking.save(update_fields=["status", "updated_at"])
 
         return booking
-    
+
     @staticmethod
     @transaction.atomic
     def confirm_completion(*, booking_id, user):
@@ -188,7 +226,12 @@ class BookingService:
             Booking.Status.IN_PROGRESS,
             Booking.Status.COMPLETED,
         ]:
-            raise ValueError("This booking is not ready for completion confirmation.")
+            raise ValueError(
+                "This booking is not ready for completion confirmation."
+            )
+
+        was_customer_confirmed = booking.customer_confirmed_completion
+        was_technician_confirmed = booking.technician_confirmed_completion
 
         if booking.customer_id == user.id:
             booking.customer_confirmed_completion = True
@@ -197,7 +240,9 @@ class BookingService:
             booking.technician_confirmed_completion = True
 
         else:
-            raise ValueError("You are not authorized to confirm this booking.")
+            raise ValueError(
+                "You are not authorized to confirm this booking."
+            )
 
         if (
             booking.customer_confirmed_completion
@@ -212,8 +257,38 @@ class BookingService:
             "updated_at",
         ])
 
+        if (
+            booking.technician_confirmed_completion
+            and not was_technician_confirmed
+        ):
+            NotificationService.create_notification(
+                recipient=booking.customer,
+                booking=booking,
+                notification_type=Notification.NotificationType.JOB_COMPLETED,
+                title="Technician marked job as completed",
+                message=(
+                    f"{booking.technician.user.get_full_name() or 'Your technician'} "
+                    "has marked your job as completed. Please confirm the service."
+                ),
+            )
+
+        if (
+            booking.customer_confirmed_completion
+            and not was_customer_confirmed
+        ):
+            NotificationService.create_notification(
+                recipient=booking.technician.user,
+                booking=booking,
+                notification_type=Notification.NotificationType.COMPLETION_CONFIRMED,
+                title="Customer confirmed completion",
+                message=(
+                    f"{booking.customer.get_full_name() or 'The customer'} "
+                    "has confirmed that the service is completed."
+                ),
+            )
+
         return booking
-    
+
     @staticmethod
     @transaction.atomic
     def raise_dispute(*, booking_id, user, reason):
@@ -235,10 +310,18 @@ class BookingService:
                 "This booking cannot be disputed."
             )
 
-        if not reason.strip():
+        reason = reason.strip()
+
+        if not reason:
             raise ValueError("A dispute reason is required.")
 
         booking.status = Booking.Status.DISPUTED
-        booking.save(update_fields=["status", "updated_at"])
+        booking.dispute_reason = reason
+
+        booking.save(update_fields=[
+            "status",
+            "dispute_reason",
+            "updated_at",
+        ])
 
         return booking

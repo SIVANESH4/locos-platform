@@ -194,7 +194,7 @@ function DashboardLayout() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-hidden px-4 py-6">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
           <p className="mb-4 px-3 text-[10px] font-semibold uppercase tracking-[1.5px] text-muted">
             Workspace
           </p>

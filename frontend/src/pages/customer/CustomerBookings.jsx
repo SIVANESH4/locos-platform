@@ -25,8 +25,12 @@ function CustomerBookings() {
   const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
   const [reviewError, setReviewError] = useState({});
 
-  const fetchBookings = useCallback(async () => {
+  const fetchBookings = useCallback(async ({ showLoading = true } = {}) => {
     try {
+      if (showLoading) {
+        setLoading(true);
+      }
+
       setError("");
 
       const response = await api.get("/bookings/");
@@ -37,7 +41,9 @@ function CustomerBookings() {
           "Unable to load your bookings. Please try again."
       );
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -52,7 +58,7 @@ function CustomerBookings() {
 
       await api.post(`/bookings/${bookingId}/confirm-completion/`);
 
-      await fetchBookings();
+      await fetchBookings({ showLoading: false });
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -152,7 +158,7 @@ function CustomerBookings() {
 
         <button
           type="button"
-          onClick={fetchBookings}
+          onClick={() => fetchBookings()}
           disabled={loading}
           className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-charcoal transition hover:border-charcoal disabled:opacity-50"
         >
@@ -176,6 +182,27 @@ function CustomerBookings() {
         {loading ? (
           <div className="rounded-xl border border-border bg-white p-12 text-center text-sm text-muted">
             Loading your bookings...
+          </div>
+        ) : error && bookings.length === 0 ? (
+          <div className="rounded-xl border border-border bg-white px-6 py-12 text-center">
+            <ClipboardList size={34} className="mx-auto text-muted" />
+
+            <h2 className="display-font mt-5 text-2xl font-semibold text-charcoal">
+              Couldn't load bookings
+            </h2>
+
+            <p className="mt-2 text-sm text-muted">
+              Please check your connection and try again.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => fetchBookings()}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand hover:text-charcoal"
+            >
+              <RefreshCw size={16} />
+              Try again
+            </button>
           </div>
         ) : bookings.length === 0 ? (
           <div className="rounded-xl border border-border bg-white px-6 py-16 text-center">
@@ -301,9 +328,7 @@ function CustomerBookings() {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          handleConfirmCompletion(booking.id)
-                        }
+                        onClick={() => handleConfirmCompletion(booking.id)}
                         disabled={isProcessing}
                         className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-charcoal transition hover:bg-charcoal hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
@@ -421,9 +446,7 @@ function CustomerBookings() {
 
                           <button
                             type="button"
-                            onClick={() =>
-                              handleSubmitReview(booking.id)
-                            }
+                            onClick={() => handleSubmitReview(booking.id)}
                             disabled={isReviewSubmitting}
                             className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand hover:text-charcoal disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                           >

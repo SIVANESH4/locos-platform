@@ -113,6 +113,7 @@ class BookingListSerializer(serializers.ModelSerializer):
             "expires_at",
             "customer_confirmed_completion",
             "technician_confirmed_completion",
+            "dispute_reason",
             "has_review",
             "created_at",
             "updated_at",

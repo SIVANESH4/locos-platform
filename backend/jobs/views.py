@@ -1,4 +1,5 @@
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, status
@@ -28,15 +29,23 @@ class BookingListCreateView(generics.ListCreateAPIView):
         user = self.request.user
 
         if user.role == "CUSTOMER":
-            return Booking.objects.filter(customer=user)
+            queryset = Booking.objects.filter(customer=user)
 
-        if user.role == "TECHNICIAN":
-            return Booking.objects.filter(technician__user=user)
+        elif user.role == "TECHNICIAN":
+            queryset = Booking.objects.filter(technician__user=user)
 
-        raise PermissionDenied(
-            "You are not authorized to view bookings."
+        else:
+            raise PermissionDenied(
+                "You are not authorized to view bookings."
+            )
+
+        return (
+            queryset
+            .select_related("customer", "technician__user")
+            .prefetch_related("review")
         )
 
+    @transaction.atomic
     def perform_create(self, serializer):
         booking = serializer.save()
 
@@ -55,6 +64,7 @@ class BookingListCreateView(generics.ListCreateAPIView):
 class BookingAcceptView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         get_object_or_404(Booking, pk=pk)
 
@@ -90,6 +100,7 @@ class BookingAcceptView(APIView):
 class BookingRejectView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         get_object_or_404(Booking, pk=pk)
 
@@ -125,6 +136,7 @@ class BookingRejectView(APIView):
 class BookingCancelView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         get_object_or_404(Booking, pk=pk)
 
@@ -148,6 +160,7 @@ class BookingCancelView(APIView):
 class BookingStartView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         get_object_or_404(Booking, pk=pk)
 
@@ -183,14 +196,7 @@ class BookingCompletionView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        booking_before = get_object_or_404(Booking, pk=pk)
-
-        was_customer_confirmed = (
-            booking_before.customer_confirmed_completion
-        )
-        was_technician_confirmed = (
-            booking_before.technician_confirmed_completion
-        )
+        get_object_or_404(Booking, pk=pk)
 
         try:
             booking = BookingService.confirm_completion(
@@ -201,38 +207,6 @@ class BookingCompletionView(APIView):
             return Response(
                 {"detail": str(error)},
                 status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Technician has newly confirmed completion.
-        if (
-            booking.technician_confirmed_completion
-            and not was_technician_confirmed
-        ):
-            NotificationService.create_notification(
-                recipient=booking.customer,
-                booking=booking,
-                notification_type=Notification.NotificationType.JOB_COMPLETED,
-                title="Technician marked job as completed",
-                message=(
-                    f"{booking.technician.user.get_full_name() or 'Your technician'} "
-                    "has marked your job as completed. Please confirm the service."
-                ),
-            )
-
-        # Customer has newly confirmed completion.
-        if (
-            booking.customer_confirmed_completion
-            and not was_customer_confirmed
-        ):
-            NotificationService.create_notification(
-                recipient=booking.technician.user,
-                booking=booking,
-                notification_type=Notification.NotificationType.COMPLETION_CONFIRMED,
-                title="Customer confirmed completion",
-                message=(
-                    f"{booking.customer.get_full_name() or 'The customer'} "
-                    "has confirmed that the service is completed."
-                ),
             )
 
         return Response({

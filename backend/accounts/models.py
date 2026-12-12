@@ -12,6 +12,7 @@ class UserManager(BaseUserManager):
 
         if not password:
             raise ValueError("Password is required")
+        extra_fields.setdefault("is_active", True)
 
         email = self.normalize_email(email)
         user = self.model(email=email, **extra_fields)

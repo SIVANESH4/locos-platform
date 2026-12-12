@@ -18,8 +18,12 @@ function TechnicianJobs() {
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState(null);
 
-  const fetchJobs = useCallback(async () => {
+  const fetchJobs = useCallback(async ({ showLoading = true } = {}) => {
     try {
+      if (showLoading) {
+        setLoading(true);
+      }
+
       setError("");
 
       const response = await api.get("/bookings/");
@@ -42,7 +46,9 @@ function TechnicianJobs() {
           "Unable to load your jobs. Please try again."
       );
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -57,7 +63,7 @@ function TechnicianJobs() {
 
       await api.post(`/bookings/${jobId}/${action}/`);
 
-      await fetchJobs();
+      await fetchJobs({ showLoading: false });
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -106,6 +112,7 @@ function TechnicianJobs() {
 
   const renderJobCard = (job) => {
     const isProcessing = processingId === job.id;
+    const isAnyActionProcessing = processingId !== null;
 
     const statusLabel = {
       ACCEPTED: "Accepted",
@@ -139,10 +146,10 @@ function TechnicianJobs() {
 
             <span
               className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                statusStyle[job.status]
+                statusStyle[job.status] || "bg-gray-100 text-gray-600"
               }`}
             >
-              {statusLabel[job.status]}
+              {statusLabel[job.status] || job.status}
             </span>
           </div>
 
@@ -216,8 +223,8 @@ function TechnicianJobs() {
                 <button
                   type="button"
                   onClick={() => handleAction(job.id, "start")}
-                  disabled={isProcessing}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-charcoal transition hover:bg-charcoal hover:text-white disabled:opacity-50 sm:w-auto"
+                  disabled={isAnyActionProcessing}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-charcoal transition hover:bg-charcoal hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   <Play size={17} />
                   {isProcessing ? "Processing..." : "Start job"}
@@ -228,8 +235,8 @@ function TechnicianJobs() {
                   onClick={() =>
                     handleAction(job.id, "confirm-completion")
                   }
-                  disabled={isProcessing}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-charcoal transition hover:bg-charcoal hover:text-white disabled:opacity-50 sm:w-auto"
+                  disabled={isAnyActionProcessing}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-charcoal transition hover:bg-charcoal hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   <CheckCircle2 size={17} />
                   {isProcessing
@@ -299,9 +306,9 @@ function TechnicianJobs() {
 
         <button
           type="button"
-          onClick={fetchJobs}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-charcoal transition hover:border-charcoal disabled:opacity-50"
+          onClick={() => fetchJobs()}
+          disabled={loading || processingId !== null}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-charcoal transition hover:border-charcoal disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -353,9 +360,31 @@ function TechnicianJobs() {
             size={25}
             className="mx-auto animate-spin text-muted"
           />
+
           <p className="mt-4 text-sm text-muted">
             Loading your jobs...
           </p>
+        </div>
+      ) : error && jobs.length === 0 ? (
+        <div className="rounded-xl border border-border bg-white px-6 py-12 text-center">
+          <BriefcaseBusiness size={38} className="mx-auto text-muted" />
+
+          <h2 className="mt-5 font-semibold text-charcoal">
+            Couldn't load your jobs
+          </h2>
+
+          <p className="mt-2 text-sm text-muted">
+            Please check your connection and try again.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => fetchJobs()}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-charcoal px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand hover:text-charcoal"
+          >
+            <RefreshCw size={16} />
+            Try again
+          </button>
         </div>
       ) : (
         <>
